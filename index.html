@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detetive de Cheiros</title>
+<meta name="claude:search" content="Jogo de navegador sobre clean code: o jogador investiga funções sujas linha por linha, clica na linha com cheiro de código e diz qual é o cheiro (nome ruim, número mágico, escadinha de if, conta repetida, comentário inútil, == solto). Depois faz a faxina escolhendo a versão limpa certa e vê o antes e depois. Oito casos com pontos, visual de investigação noturna com lupa e fichas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: jogo de detetive para a turma, frases curtas e animadas.
+   IDEA: uma mesa de investigação: cada função suja é um "caso"; o código fica num painel escuro e as pistas (cheiros) viram etiquetas coloridas.
+   PICTURE: o painel de código grande com as linhas clicáveis e as etiquetas dos cheiros achados.
+   COLOUR and TYPE: tinta azul-petróleo #0f2a33, papel #f4efe6, âmbar #ffb627 para pistas, menta #3ddc97 limpo, coral #ff6b57 erro; Baloo 2 + JetBrains Mono.
+   LAYOUT: placar, ficha do caso, código, painel de ação embaixo. */
+:root{color-scheme:light dark;--bg:light-dark(#f4efe6,#0d1a1f);--ink:light-dark(#0f2a33,#eef4f2);--card:light-dark(#fffdf8,#15272e);--line:light-dark(#d8cdbb,#2c4650);--soft:light-dark(#54666c,#a7bcbf);--amb:#ffb627;--mint:#3ddc97;--coral:#ff6b57;--code:#1b2128}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Baloo 2",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:1000px;margin:0 auto;padding:clamp(14px,3vw,28px) max(4vw,14px) 40px}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0 0 4px;font-weight:800;text-wrap:balance}
+h2{font-size:26px;line-height:1.1;margin:0}
+.sub{color:var(--soft);margin:0 0 14px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;margin-bottom:12px;font-weight:700}
+.pill{background:var(--card);border:2px solid var(--line);border-radius:999px;padding:2px 14px;white-space:nowrap}
+.ficha{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.codigo{background:var(--code);border-radius:14px;padding:10px 0;overflow-x:auto;box-shadow:0 10px 24px rgba(0,0,0,.18)}
+.ln{display:flex;align-items:stretch;width:100%;border:0;background:none;color:#e9eef0;text-align:left;font:14px/1.6 "JetBrains Mono",monospace;padding:1px 14px 1px 0;white-space:pre;min-height:24px}
+.ln .n{flex:none;width:44px;text-align:right;padding-right:12px;color:#6a7b85;user-select:none}
+.ln .t{flex:1}
+.ln .tag{flex:none;margin-left:12px;font:700 12px "Baloo 2",sans-serif;background:var(--amb);color:#1d1400;border-radius:999px;padding:0 10px;align-self:center}
+button.ln:hover{background:rgba(255,182,39,.12)}
+button.ln:focus-visible{outline:2px solid var(--amb);outline-offset:-2px}
+.ln.achado{background:rgba(255,182,39,.2);box-shadow:inset 4px 0 0 var(--amb)}
+.ln.atual{background:rgba(255,107,87,.22);box-shadow:inset 4px 0 0 var(--coral)}
+.ln.limpo{background:rgba(61,220,151,.16);box-shadow:inset 4px 0 0 var(--mint)}
+.ln.sel{background:rgba(255,255,255,.12)}
+.ln.treme{animation:treme .35s}
+.painel{margin-top:14px;background:var(--card);border:3px solid var(--line);border-radius:14px;padding:14px 16px}
+.painel.ok{border-color:var(--mint)}.painel.bad{border-color:var(--coral)}
+.tipos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.tipo{background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:12px;padding:8px 10px;min-height:56px;text-align:left;font-weight:700;line-height:1.2}
+.tipo small{display:block;font-weight:500;color:var(--soft);font-size:13px}
+.tipo:hover{border-color:var(--amb)}
+.ops{display:grid;gap:10px;margin-top:10px}
+.op{background:var(--code);color:#e9eef0;border:3px solid transparent;border-radius:12px;padding:10px 14px;text-align:left;font:13.5px/1.55 "JetBrains Mono",monospace;white-space:pre;overflow-x:auto}
+.op:hover{border-color:var(--amb)}
+.op.certa{border-color:var(--mint)}.op.errada{border-color:var(--coral);opacity:.75}
+.go{background:var(--mint);color:#0f2a1d;border:0;border-radius:12px;padding:10px 22px;font-weight:800;font-size:18px;min-height:48px;box-shadow:0 5px 0 #23a06a}
+.go:active{transform:translateY(3px);box-shadow:0 2px 0 #23a06a}
+.go.alt{background:var(--amb);color:#1d1400;box-shadow:0 5px 0 #c58a10}
+.link{background:none;border:0;color:var(--soft);text-decoration:underline;padding:6px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:18px}
+.legenda{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.legenda .card{padding:12px}
+.legenda b{display:block;font-size:18px}
+.dupla{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dupla h3{margin:0 0 6px;font-size:18px}
+input{font:inherit;font-size:17px;padding:10px 12px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);width:min(320px,100%)}
+.res{font-size:clamp(40px,9vw,72px);font-weight:800;line-height:1}
+.hide{display:none}
+@keyframes treme{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@media(prefers-reduced-motion:reduce){.ln.treme{animation:none}}
+@media(max-width:760px){.tipos,.legenda{grid-template-columns:repeat(2,minmax(0,1fr))}.dupla{grid-template-columns:1fr}.ln{font-size:12.5px}.ln .n{width:32px;padding-right:8px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<section id="inicio">
+  <h1>🔍 Detetive de Cheiros</h1>
+  <p class="sub">8 casos de código sujo. Em cada um você faz duas coisas: <b>investiga</b> (acha as linhas com cheiro e diz qual é) e depois faz a <b>faxina</b> (escolhe a versão limpa que não quebra nada).</p>
+  <div class="legenda" id="legenda"></div>
+  <div class="card">
+    <p style="margin:0 0 6px"><b>Pontos:</b> pista certa +100 · linha limpa clicada −25 · cheiro errado −10 · faxina certa de primeira +100 · faxina errada −30 · caso sem nenhum erro +200.</p>
+    <p style="margin:0 0 12px"><label for="nome"><b>Seu nome na turma:</b></label><br><input id="nome" maxlength="30" placeholder="ex.: Ana"></p>
+    <button class="go" id="comecar">Abrir o primeiro caso 🕵️</button>
+  </div>
+</section>
+
+<section id="jogo" class="hide">
+  <div class="bar"><span class="pill" id="caso">Caso 1/8</span><span class="pill" id="pts">0 pts</span><span class="pill" id="fase">🔍 Investigação</span></div>
+  <div class="ficha"><h2 id="titulo"></h2><span class="sub" id="contador" style="margin:0"></span></div>
+  <p class="sub" id="historia"></p>
+  <div class="codigo" id="codigo"></div>
+  <div class="painel" id="painel" aria-live="polite"></div>
+</section>
+
+<section id="fim" class="hide">
+  <h1>🏅 Todos os casos resolvidos!</h1>
+  <div class="card">
+    <div class="res" id="final"></div>
+    <p id="rank" style="font-size:22px;font-weight:800;margin:6px 0"></p>
+    <p id="resumo" class="sub" style="margin:0"></p>
+    <p style="margin-top:14px"><button class="go" id="copiar">Copiar resultado para o chat</button> <button class="go alt" id="denovo">Jogar de novo</button></p>
+    <p id="copiado" class="sub" aria-live="polite"></p>
+    <pre id="textoChat" class="hide" style="white-space:pre-wrap"></pre>
+  </div>
+</section>
+
+</div>
+<script>
+{
+const TIPOS = {
+  nome: { em: '🏷️', nome: 'Nome misterioso', dica: 't, calc, f, v...' },
+  magico: { em: '🔢', nome: 'Número mágico', dica: 'número ou texto solto' },
+  escada: { em: '🪜', nome: 'Escadinha de if', dica: 'if dentro de if, else depois de return' },
+  repetido: { em: '👯', nome: 'Conta repetida', dica: 'a mesma conta 2 vezes' },
+  comentario: { em: '💬', nome: 'Comentário inútil', dica: 'repete o código ou mente' },
+  igual: { em: '⚖️', nome: '== solto', dica: '== e != no lugar de === e !==' },
+};
+
+// op[0] é a certa; op[1] quebra o comportamento; op[2] continua suja
+const CASOS = [
+  { titulo: 'Caso 1: O troco da Cafeteria', historia: 'Calcula o troco do cliente. Funciona... mas tem 3 cheiros.', linhas: [
+    'function t(pago, valor) {',
+    '  // calcula',
+    '  if (pago == valor) return 0;',
+    '  return pago - valor;',
+    '}',
+  ], cheiros: [
+    { l: 0, tipo: 'nome', op: ['function calcularTroco(pago, valor) {', 'function calcularTroco(valor, pago) {', 'function t2(pago, valor) {'], por: 'O nome conta a história: calcularTroco. Trocar a ordem dos parâmetros muda o resultado!' },
+    { l: 1, tipo: 'comentario', op: ['', '  // calcula o troco e devolve 0', '  // calcula aqui'], por: 'Com o nome calcularTroco, o comentário não diz nada novo. Apaga!' },
+    { l: 2, tipo: 'igual', op: ['  if (pago === valor) return 0;', '  if (pago = valor) return 0;', '  if (pago == valor) { return 0; }'], por: '=== compara valor E tipo. Um = só não compara: ATRIBUI (e quebra tudo).' },
+  ] },
+  { titulo: 'Caso 2: Meia-entrada do cinema', historia: 'Estudante paga metade. Ache os 4 cheiros.', linhas: [
+    'function p(valor, ehEstudante) {',
+    '  if (ehEstudante == true) {',
+    '    return valor * 0.5;',
+    '  } else {',
+    '    return valor;',
+    '  }',
+    '}',
+  ], cheiros: [
+    { l: 0, tipo: 'nome', op: ['function precoDoIngresso(valor, ehEstudante) {', 'function precoDoIngresso(ehEstudante, valor) {', 'function pr(valor, ehEstudante) {'], por: 'precoDoIngresso diz o que a função devolve.' },
+    { l: 1, tipo: 'igual', op: ['  if (ehEstudante) {', '  if (ehEstudante = true) {', "  if (ehEstudante == 'true') {"], por: 'Um boolean já é verdadeiro ou falso: não precisa comparar com true.' },
+    { l: 2, tipo: 'magico', op: ['    const MEIA_ENTRADA = 0.5;\n    return valor * MEIA_ENTRADA;', '    return valor / 3;', '    return valor * 0.50;'], por: 'O 0.5 ganha nome: MEIA_ENTRADA. 0.50 continua mágico.' },
+    { l: 3, to: 5, tipo: 'escada', op: ['  }\n  return valor;', '  }', '  } else {\n    return valor * 1;\n  }'], por: 'Depois de um return, não precisa de else: o que sobra é o caminho normal.' },
+  ] },
+  { titulo: 'Caso 3: A média do aluno', historia: 'Diz se o aluno passou. 3 cheiros escondidos.', linhas: [
+    'function calc(nota1, nota2) {',
+    '  // soma as notas',
+    "  if ((nota1 + nota2) / 2 >= 7) return 'Aprovado';",
+    "  if ((nota1 + nota2) / 2 >= 5) return 'Recuperação';",
+    "  return 'Reprovado';",
+    '}',
+  ], cheiros: [
+    { l: 0, tipo: 'nome', op: ['function situacaoDoAluno(nota1, nota2) {', 'function situacaoDoAluno(nota1) {', 'function calcular(nota1, nota2) {'], por: 'calc não diz nada. situacaoDoAluno diz o que volta. Tirar um parâmetro quebra a conta.' },
+    { l: 1, tipo: 'comentario', op: ['', '  // soma as notas e divide por 2', '  // notas'], por: 'O comentário MENTE: a função não só soma, ela decide a situação. Comentário que mente é pior que nenhum.' },
+    { l: 2, to: 3, tipo: 'repetido', op: ["  const media = (nota1 + nota2) / 2;\n  if (media >= 7) return 'Aprovado';\n  if (media >= 5) return 'Recuperação';", "  const media = nota1 + nota2 / 2;\n  if (media >= 7) return 'Aprovado';\n  if (media >= 5) return 'Recuperação';", "  if ((nota1 + nota2) / 2 >= 7) return 'Aprovado';\n  if ((nota2 + nota1) / 2 >= 5) return 'Recuperação';"], por: 'Calcula a média UMA vez e guarda. Cuidado com os parênteses: nota1 + nota2 / 2 divide só a nota2!' },
+  ] },
+  { titulo: 'Caso 4: Senha forte?', historia: 'Senha boa tem 8 letras e uma maiúscula. 3 cheiros.', linhas: [
+    '// valida',
+    'function ok(senha) {',
+    '  if (senha.length >= 8) {',
+    '    if (senha !== senha.toLowerCase()) {',
+    '      return true;',
+    '    } else {',
+    '      return false;',
+    '    }',
+    '  } else {',
+    '    return false;',
+    '  }',
+    '}',
+  ], cheiros: [
+    { l: 0, tipo: 'comentario', op: ['', '// valida a senha', '// função'], por: 'Com um bom nome, "// valida" sobra.' },
+    { l: 1, tipo: 'nome', op: ['function senhaEhForte(senha) {', 'function senhaEhForte() {', 'function okSenha(senha) {'], por: 'Função que devolve true/false começa com eh, tem, pode: senhaEhForte.' },
+    { l: 2, to: 10, tipo: 'escada', op: ['  if (senha.length < 8) return false;\n  return senha !== senha.toLowerCase();', '  return senha.length >= 8 || senha !== senha.toLowerCase();', '  if (senha.length >= 8) {\n    return senha !== senha.toLowerCase();\n  } else {\n    return false;\n  }'], por: 'Retorno antecipado: trata o problema e sai. E || (ou) deixaria "abcdefgh" passar!' },
+  ] },
+  { titulo: 'Caso 5: O frete', historia: 'Frete por estado, com frete grátis. 5 cheiros: o caso mais cheiroso até agora!', linhas: [
+    'function f(uf, total) {',
+    '  if (total >= 200) return 0;',
+    "  if (uf == 'SC' || uf == 'PR' || uf == 'RS') return 10;",
+    "  if (uf == 'SP' || uf == 'RJ') return 15;",
+    '  // retorna 25',
+    '  return 25;',
+    '}',
+  ], cheiros: [
+    { l: 0, tipo: 'nome', op: ['function calcularFrete(uf, total) {', 'function calcularFrete(total, uf) {', 'function fr(uf, total) {'], por: 'calcularFrete. A ordem dos parâmetros faz parte do contrato: não troque.' },
+    { l: 1, tipo: 'magico', op: ['  const COMPRA_PARA_FRETE_GRATIS = 200;\n  if (total >= COMPRA_PARA_FRETE_GRATIS) return 0;', '  if (total > 200) return 0;', '  if (total >= 200.00) return 0;'], por: 'O 200 ganha nome. Cuidado: > 200 deixa a compra de exatamente 200 pagando frete!' },
+    { l: 2, tipo: 'igual', op: ["  if (['SC', 'PR', 'RS'].includes(uf)) return 10;", "  if (uf === 'SC' && uf === 'PR' && uf === 'RS') return 10;", "  if(uf=='SC'||uf=='PR'||uf=='RS')return 10;"], por: 'Uma lista com includes troca a corrente de == e || e lê como português. Com && nunca seria verdade!' },
+    { l: 3, tipo: 'igual', op: ["  if (['SP', 'RJ'].includes(uf)) return 15;", "  if (uf.includes('SP')) return 15;", "  if (uf == 'SP' || uf == 'RJ') { return 15; }"], por: 'Mesmo remédio da linha de cima. uf.includes("SP") procura texto dentro da uf: errado.' },
+    { l: 4, tipo: 'comentario', op: ['', '  // retorna 25 reais de frete', '  // TODO'], por: 'O comentário repete a linha de baixo. Apaga!' },
+  ] },
+  { titulo: 'Caso 6: O login', historia: 'Valida o formulário de login. 3 cheiros.', linhas: [
+    'function validarLogin(email, senha) {',
+    '  // ve se ta certo',
+    "  if (email == '' || senha == '') {",
+    "    return 'Preencha tudo';",
+    '  } else {',
+    '    if (senha.length < 6) {',
+    "      return 'Senha curta';",
+    '    } else {',
+    "      return 'ok';",
+    '    }',
+    '  }',
+    '}',
+  ], cheiros: [
+    { l: 1, tipo: 'comentario', op: ['', '  // ve se o email e a senha tao certos', '  // valida'], por: 'O nome validarLogin já diz isso.' },
+    { l: 2, tipo: 'igual', op: ["  if (email === '' || senha === '') {", "  if (email === '' && senha === '') {", "  if (email == '' || senha == '') {  // vazio"], por: '=== no lugar de ==. Com && só reclamaria se os DOIS estivessem vazios.' },
+    { l: 4, to: 10, tipo: 'escada', op: ["  }\n  if (senha.length < 6) return 'Senha curta';\n  return 'ok';", "  }\n  return 'ok';", "  } else if (senha.length < 6) {\n    return 'Senha curta';\n  } else {\n    return 'ok';\n  }"], por: 'Tira o else depois do return e achata a escada. Sumir com a regra da senha curta quebra o app!' },
+  ] },
+  { titulo: 'Caso 7: Pode votar?', historia: 'Voto no Brasil: não vota, obrigatório ou opcional. 4 cheiros.', linhas: [
+    'function v(idade) {',
+    "  if (idade < 16) return 'Não vota';",
+    "  if (idade >= 18 && idade <= 70) return 'Obrigatório';",
+    '  // senão é opcional',
+    "  return 'Opcional';",
+    '}',
+  ], cheiros: [
+    { l: 0, tipo: 'nome', op: ['function situacaoDoVoto(idade) {', 'function situacaoDoVoto() {', 'function voto1(idade) {'], por: 'situacaoDoVoto diz o que volta.' },
+    { l: 1, tipo: 'magico', op: ["  const IDADE_MINIMA = 16;\n  if (idade < IDADE_MINIMA) return 'Não vota';", "  const IDADE_MINIMA = 16;\n  if (idade <= IDADE_MINIMA) return 'Não vota';", "  if (idade < 16) return 'Não vota'; // 16 anos"], por: '16 vira IDADE_MINIMA. Com <= quem tem 16 ficaria sem votar!' },
+    { l: 2, tipo: 'magico', op: ["  const INICIO_OBRIGATORIO = 18;\n  const FIM_OBRIGATORIO = 70;\n  if (idade >= INICIO_OBRIGATORIO && idade <= FIM_OBRIGATORIO) return 'Obrigatório';", "  if (idade >= 18 || idade <= 70) return 'Obrigatório';", "  if (idade >= 18 && idade <= 70) return 'Obrigatório'; // lei"], por: '18 e 70 ganham nome. Com || todo mundo acima de 16 seria obrigatório.' },
+    { l: 3, tipo: 'comentario', op: ['', '  // senão é opcional mesmo', '  // opcional'], por: "O return 'Opcional' já fala sozinho." },
+  ] },
+  { titulo: 'Caso 8 (chefão): A tela do mural', historia: 'Uma tela de verdade do React Native. 4 cheiros. Lembre do padrão Service!', linhas: [
+    'export default function T() {',
+    '  const [recados, setRecados] = useState([]);',
+    '  useEffect(() => {',
+    "    axios.get('http://192.168.0.15:3000/recados').then((r) => setRecados(r.data));",
+    '  }, []);',
+    '  // lista',
+    '  if (recados.length == 0) {',
+    '    return <Text>Nenhum recado</Text>;',
+    '  } else {',
+    '    return <FlatList data={recados} renderItem={renderizarRecado} />;',
+    '  }',
+    '}',
+  ], cheiros: [
+    { l: 0, tipo: 'nome', op: ['export default function MuralScreen() {', 'function MuralScreen() {', 'export default function Tela1() {'], por: 'MuralScreen. Sem o export default, o Expo Router não acha a tela!' },
+    { l: 3, tipo: 'magico', op: ['    listarRecados().then(setRecados);', '    setRecados(listarRecados());', "    fetch('http://192.168.0.15:3000/recados').then((r) => r.json()).then(setRecados);"], por: 'A URL mágica vai para o service (services/recados.ts). Sem o .then, a tela guardaria uma Promise, não os recados.' },
+    { l: 5, tipo: 'comentario', op: ['', '  // lista os recados', '  // FlatList'], por: 'O código de baixo já diz que é uma lista.' },
+    { l: 6, to: 10, tipo: 'escada', op: ['  if (recados.length === 0) return <Text>Nenhum recado</Text>;\n  return <FlatList data={recados} renderItem={renderizarRecado} />;', '  return <FlatList data={recados} renderItem={renderizarRecado} />;', '  if (recados.length == 0) return <Text>Nenhum recado</Text>;\n  else return <FlatList data={recados} renderItem={renderizarRecado} />;'], por: 'Retorno antecipado + ===. Tirar o aviso deixa a tela vazia sem explicação.' },
+  ] },
+];
+
+const $ = (id) => document.getElementById(id);
+const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+let c = 0, pts = 0, fase = 'caca', achados = new Set(), sel = null, fx = 0, errosCaso = 0, errosTotal = 0, casosPerfeitos = 0, tentouFaxina = false, ordemOps = [];
+
+$('legenda').innerHTML = Object.values(TIPOS).map((t) => `<div class="card"><b>${t.em} ${t.nome}</b><span class="sub">${t.dica}</span></div>`).join('');
+
+function mostra(s) { ['inicio', 'jogo', 'fim'].forEach((x) => $(x).classList.toggle('hide', x !== s)); }
+function cheiroDaLinha(caso, l) { return caso.cheiros.findIndex((ch) => l >= ch.l && l <= (ch.to ?? ch.l)); }
+function somaPts(n) { pts = Math.max(0, pts + n); $('pts').textContent = `${pts} pts`; }
+function ordemFaxina(caso) { return caso.cheiros.map((_, k) => k).sort((a, b) => caso.cheiros[a].l - caso.cheiros[b].l); }
+
+function desenhaCodigo() {
+  const caso = CASOS[c], ordem = ordemFaxina(caso);
+  const feitos = fase === 'faxina' ? new Set(ordem.slice(0, fx)) : fase === 'fimCaso' ? new Set(ordem) : new Set();
+  const atual = fase === 'faxina' ? ordem[fx] : -1;
+  let html = '', num = 1;
+  for (let l = 0; l < caso.linhas.length; l++) {
+    const k = cheiroDaLinha(caso, l);
+    if (k >= 0 && feitos.has(k)) {
+      const ch = caso.cheiros[k];
+      const novas = ch.op[0] === '' ? [] : ch.op[0].split('\n');
+      novas.forEach((txt) => { html += `<div class="ln limpo"><span class="n">${num++}</span><span class="t">${esc(txt)}</span></div>`; });
+      l = ch.to ?? ch.l;
+      continue;
+    }
+    let cls = '', tag = '';
+    if (k >= 0 && achados.has(k)) { cls = ' achado'; if (l === caso.cheiros[k].l) tag = `<span class="tag">${TIPOS[caso.cheiros[k].tipo].em} ${TIPOS[caso.cheiros[k].tipo].nome}</span>`; }
+    if (k >= 0 && k === atual) cls = ' atual';
+    if (sel === l) cls += ' sel';
+    const el = fase === 'caca' ? 'button' : 'div';
+    html += `<${el} class="ln${cls}" data-l="${l}"><span class="n">${num++}</span><span class="t">${esc(caso.linhas[l]) || ' '}</span>${tag}</${el}>`;
+  }
+  $('codigo').innerHTML = html;
+  if (fase === 'caca') $('codigo').querySelectorAll('button.ln').forEach((b) => b.addEventListener('click', () => clicaLinha(Number(b.dataset.l), b)));
+}
+
+function painel(cls, html) { $('painel').className = 'painel ' + cls; $('painel').innerHTML = html; }
+
+function iniciaCaso() {
+  const caso = CASOS[c];
+  fase = 'caca'; achados = new Set(); sel = null; fx = 0; errosCaso = 0;
+  $('caso').textContent = `Caso ${c + 1}/${CASOS.length}`;
+  $('fase').textContent = '🔍 Investigação';
+  $('titulo').textContent = caso.titulo;
+  $('historia').textContent = caso.historia;
+  atualizaContador();
+  desenhaCodigo();
+  painel('', '👆 <b>Clique numa linha</b> que tem cheiro. Depois diga qual é o cheiro.');
+}
+
+function atualizaContador() {
+  const caso = CASOS[c];
+  $('contador').textContent = fase === 'caca' ? `Pistas: ${achados.size}/${caso.cheiros.length}` : `Faxina: ${Math.min(fx, caso.cheiros.length)}/${caso.cheiros.length}`;
+}
+
+function clicaLinha(l, botao) {
+  const caso = CASOS[c], k = cheiroDaLinha(caso, l);
+  if (k >= 0 && achados.has(k)) { painel('', 'Essa pista você já achou! Procure as outras.'); return; }
+  if (k < 0) {
+    errosCaso++; errosTotal++; somaPts(-25); sel = null;
+    botao.classList.remove('treme'); void botao.offsetWidth; botao.classList.add('treme');
+    painel('bad', '❌ <b>Essa linha está limpa.</b> −25. Olhe de novo com calma.');
+    return;
+  }
+  sel = l; desenhaCodigo();
+  painel('', `<b>Linha ${l + 1}:</b> qual é o cheiro?<div class="tipos">${Object.entries(TIPOS).map(([id, t]) => `<button class="tipo" data-t="${id}">${t.em} ${t.nome}<small>${t.dica}</small></button>`).join('')}</div><button class="link" id="cancela">cancelar</button>`);
+  $('painel').querySelectorAll('.tipo').forEach((b) => b.addEventListener('click', () => escolheTipo(k, b.dataset.t)));
+  $('cancela').addEventListener('click', () => { sel = null; desenhaCodigo(); painel('', '👆 <b>Clique numa linha</b> que tem cheiro.'); });
+}
+
+function escolheTipo(k, tipo) {
+  const caso = CASOS[c], ch = caso.cheiros[k];
+  if (ch.tipo !== tipo) {
+    errosCaso++; errosTotal++; somaPts(-10);
+    painel('bad', `🤔 <b>Tem cheiro sim, mas não é ${TIPOS[tipo].em} ${TIPOS[tipo].nome}.</b> −10. Clique na linha de novo e tente outro.`);
+    sel = null; desenhaCodigo();
+    return;
+  }
+  achados.add(k); sel = null; somaPts(100); atualizaContador(); desenhaCodigo();
+  if (achados.size < caso.cheiros.length) {
+    painel('ok', `✅ <b>Pista! ${TIPOS[tipo].em} ${TIPOS[tipo].nome}</b> +100. Faltam ${caso.cheiros.length - achados.size}.`);
+    return;
+  }
+  painel('ok', `🕵️ <b>Todas as ${caso.cheiros.length} pistas encontradas!</b> Agora, a faxina: um cheiro de cada vez.<br><button class="go" id="faxina" style="margin-top:8px">Fazer a faxina 🧹</button>`);
+  $('faxina').addEventListener('click', () => { fase = 'faxina'; fx = 0; $('fase').textContent = '🧹 Faxina'; proximaFaxina(); });
+  $('faxina').focus();
+}
+
+function embaralha(a) { const b = a.slice(); for (let k = b.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [b[k], b[j]] = [b[j], b[k]]; } return b; }
+
+function proximaFaxina() {
+  const caso = CASOS[c], ordem = ordemFaxina(caso);
+  atualizaContador();
+  if (fx >= ordem.length) { fimCaso(); return; }
+  desenhaCodigo();
+  const ch = caso.cheiros[ordem[fx]];
+  tentouFaxina = false;
+  ordemOps = embaralha([0, 1, 2]);
+  painel('', `<b>${TIPOS[ch.tipo].em} ${TIPOS[ch.tipo].nome}</b> (em vermelho). Qual versão limpa <b>sem mudar o que a função faz</b>?<div class="ops">${ordemOps.map((o) => `<button class="op" data-o="${o}">${esc(ch.op[o] === '' ? '(apagar a linha)' : ch.op[o])}</button>`).join('')}</div>`);
+  $('painel').querySelectorAll('.op').forEach((b) => b.addEventListener('click', () => escolheOp(ch, Number(b.dataset.o), b)));
+}
+
+function escolheOp(ch, o, botao) {
+  if (o !== 0) {
+    errosCaso++; errosTotal++; somaPts(-30); tentouFaxina = true;
+    botao.classList.add('errada'); botao.disabled = true;
+    const porque = o === 1 ? '💥 <b>Essa quebra o app:</b> muda o que a função faz.' : '🦨 <b>Essa ainda está suja.</b> Mudou, mas o cheiro continua.';
+    const aviso = $('painel').querySelector('.aviso');
+    if (aviso) aviso.remove();
+    $('painel').insertAdjacentHTML('beforeend', `<p class="aviso" style="margin:10px 0 0">${porque} −30. Tente outra.</p>`);
+    $('painel').classList.add('bad');
+    return;
+  }
+  if (!tentouFaxina) somaPts(100);
+  $('painel').querySelectorAll('.op').forEach((b) => { b.disabled = true; });
+  botao.classList.add('certa');
+  const aviso = $('painel').querySelector('.aviso'); if (aviso) aviso.remove();
+  $('painel').classList.remove('bad'); $('painel').classList.add('ok');
+  $('painel').insertAdjacentHTML('beforeend', `<p style="margin:10px 0 8px">✨ ${tentouFaxina ? 'Agora sim!' : '<b>Limpo de primeira! +100</b>'} ${esc(ch.por)}</p><button class="go" id="seguir">Continuar ➜</button>`);
+  $('seguir').addEventListener('click', () => { fx++; proximaFaxina(); });
+  $('seguir').focus();
+}
+
+function fimCaso() {
+  const caso = CASOS[c];
+  fase = 'fimCaso';
+  let bonus = '';
+  if (errosCaso === 0) { somaPts(200); casosPerfeitos++; bonus = ' <b>Caso perfeito: +200!</b> 🌟'; }
+  desenhaCodigo();
+  const depois = $('codigo').innerHTML;
+  const antes = caso.linhas.map((t, i) => `<div class="ln"><span class="n">${i + 1}</span><span class="t">${esc(t) || ' '}</span></div>`).join('');
+  $('codigo').innerHTML = `<div class="dupla" style="padding:0 10px"><div><h3 style="color:#ff8f7d">❌ Antes</h3>${antes}</div><div><h3 style="color:#3ddc97">✅ Depois</h3>${depois}</div></div>`;
+  $('fase').textContent = '🏁 Caso resolvido';
+  const ultimo = c === CASOS.length - 1;
+  painel('ok', `🏁 <b>Caso resolvido!</b> ${errosCaso} erro${errosCaso === 1 ? '' : 's'} neste caso.${bonus} Mesmo comportamento, muito mais fácil de ler.<br><button class="go" id="prox" style="margin-top:8px">${ultimo ? 'Ver resultado 🏅' : 'Próximo caso ➜'}</button>`);
+  $('prox').addEventListener('click', () => { c++; if (c < CASOS.length) iniciaCaso(); else fim(); window.scrollTo(0, 0); });
+  $('prox').focus();
+}
+
+function rankDe() {
+  if (casosPerfeitos >= 6) return '🕵️ Sherlock do Clean Code';
+  if (errosTotal <= 12) return '🔍 Detetive de primeira';
+  return '🧽 Faxineiro em treinamento (jogue de novo!)';
+}
+
+function fim() {
+  mostra('fim');
+  const nome = $('nome').value.trim() || 'Sem nome';
+  $('final').textContent = `${pts} pts`;
+  $('rank').textContent = rankDe();
+  $('resumo').textContent = `${CASOS.length} casos · ${casosPerfeitos} perfeitos · ${errosTotal} erros`;
+  $('textoChat').textContent = `🔍 Detetive de Cheiros · ${nome}\n${pts} pts · ${casosPerfeitos}/${CASOS.length} casos perfeitos 🌟\n${rankDe()}`;
+}
+
+function comecar() {
+  c = 0; pts = 0; errosTotal = 0; casosPerfeitos = 0;
+  $('pts').textContent = '0 pts'; $('copiado').textContent = ''; $('textoChat').classList.add('hide');
+  mostra('jogo'); iniciaCaso();
+}
+$('comecar').addEventListener('click', comecar);
+$('denovo').addEventListener('click', comecar);
+$('copiar').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('textoChat').textContent); $('copiado').textContent = 'Copiado! Agora cole no chat da aula (Ctrl+V).'; }
+  catch (e) { $('textoChat').classList.remove('hide'); $('copiado').textContent = 'Não deu para copiar sozinho. Selecione o texto abaixo e copie.'; }
+});
+}
+</script>
+</body>
+</html>
